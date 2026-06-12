@@ -9,6 +9,10 @@
                class="mt-5 inline-flex rounded-2xl bg-white px-5 py-3 text-sm font-bold text-emerald-700 shadow">
                 + Tambah Santri
             </a>
+            <a href="{{ route('students.import.form') }}"
+            class="mt-3 inline-flex rounded-2xl bg-emerald-950/30 px-5 py-3 text-sm font-bold text-white ring-1 ring-white/30">
+                Import Excel
+            </a>
         </div>
 
         @if (session('success'))

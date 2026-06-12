@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\StudentTemplateExport;
+use App\Imports\StudentsImport;
 use App\Models\Student;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 
 class StudentController extends Controller
 {
@@ -70,5 +73,32 @@ class StudentController extends Controller
         $student->delete();
 
         return redirect()->route('students.index')->with('success', 'Data santri berhasil dihapus.');
+    }
+
+
+    public function importForm()
+    {
+        return view('students.import');
+    }
+
+    public function import(Request $request)
+    {
+        $request->validate([
+            'file' => 'required|mimes:xlsx,xls,csv',
+        ]);
+
+        Excel::import(new StudentsImport, $request->file('file'));
+
+        return redirect()
+            ->route('students.index')
+            ->with('success', 'Data santri berhasil diimport dari Excel.');
+    }
+
+    public function downloadTemplate()
+    {
+        return Excel::download(
+            new StudentTemplateExport,
+            'template-import-santri.xlsx'
+        );
     }
 }
