@@ -21,6 +21,9 @@ class Payment extends Model
         'status',
         'payment_date',
         'note',
+        'period_start_month',
+        'period_end_month',
+        'period_count',
     ];
 
     protected $casts = [

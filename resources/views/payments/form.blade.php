@@ -1,5 +1,20 @@
 @php
     $value = fn ($field) => old($field, $payment?->$field);
+
+    $months = [
+        1 => 'Januari',
+        2 => 'Februari',
+        3 => 'Maret',
+        4 => 'April',
+        5 => 'Mei',
+        6 => 'Juni',
+        7 => 'Juli',
+        8 => 'Agustus',
+        9 => 'September',
+        10 => 'Oktober',
+        11 => 'November',
+        12 => 'Desember',
+    ];
 @endphp
 
 <div>
@@ -17,7 +32,7 @@
 
 <div>
     <label class="text-sm font-bold text-slate-700">Jenis Tagihan</label>
-    <select name="fee_type_id" required
+    <select name="fee_type_id" id="fee_type_id" required
             class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
         <option value="">Pilih Tagihan</option>
         @foreach ($feeTypes as $feeType)
@@ -30,28 +45,61 @@
     </select>
 </div>
 
-<div class="grid grid-cols-2 gap-3">
-    <div>
-        <label class="text-sm font-bold text-slate-700">Bulan</label>
-        <select name="period_month"
-                class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
-            <option value="">-</option>
-            @foreach (['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'] as $month)
-                <option value="{{ $month }}" @selected($value('period_month') === $month)>{{ $month }}</option>
-            @endforeach
-        </select>
+<div class="rounded-3xl bg-emerald-50 p-4">
+    <p class="text-sm font-black text-emerald-700">Periode Pembayaran</p>
+    <p class="mt-1 text-xs font-semibold text-slate-500">
+        Pilih rentang bulan jika wali membayar beberapa bulan sekaligus.
+    </p>
+
+    <div class="mt-4 grid grid-cols-2 gap-3">
+        <div>
+            <label class="text-xs font-bold text-slate-700">Dari Bulan</label>
+            <select name="period_start_month" id="period_start_month"
+                    class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
+                <option value="">Pilih</option>
+                @foreach ($months as $number => $month)
+                    <option value="{{ $number }}"
+                        @selected(old('period_start_month', $payment?->period_start_month) == $number)>
+                        {{ $month }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+
+        <div>
+            <label class="text-xs font-bold text-slate-700">Sampai Bulan</label>
+            <select name="period_end_month" id="period_end_month"
+                    class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
+                <option value="">Pilih</option>
+                @foreach ($months as $number => $month)
+                    <option value="{{ $number }}"
+                        @selected(old('period_end_month', $payment?->period_end_month) == $number)>
+                        {{ $month }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
     </div>
 
-    <div>
-        <label class="text-sm font-bold text-slate-700">Tahun</label>
-        <input name="period_year" value="{{ $value('period_year') ?? date('Y') }}"
+    <div class="mt-3">
+        <label class="text-xs font-bold text-slate-700">Tahun</label>
+        <input name="period_year"
+               value="{{ old('period_year', $payment?->period_year ?? date('Y')) }}"
                class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
+    </div>
+
+    <div class="mt-3 rounded-2xl bg-white p-4">
+        <p class="text-xs font-bold text-slate-400">Jumlah Bulan</p>
+        <p class="mt-1 text-lg font-black text-emerald-700">
+            <span id="period_count_preview">{{ old('period_count', $payment?->period_count ?? 1) }}</span> Bulan
+        </p>
     </div>
 </div>
 
 <div>
     <label class="text-sm font-bold text-slate-700">Nominal Tagihan</label>
-    <input type="number" name="bill_amount" value="{{ $value('bill_amount') }}" required
+    <input type="number" name="bill_amount" id="bill_amount"
+           value="{{ $value('bill_amount') }}" required
            class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
 </div>
 
@@ -72,7 +120,9 @@
 
 <div>
     <label class="text-sm font-bold text-slate-700">Tanggal Bayar</label>
-    <input type="date" name="payment_date" value="{{ $value('payment_date') ? \Carbon\Carbon::parse($value('payment_date'))->format('Y-m-d') : date('Y-m-d') }}" required
+    <input type="date" name="payment_date"
+           value="{{ $value('payment_date') ? \Carbon\Carbon::parse($value('payment_date'))->format('Y-m-d') : date('Y-m-d') }}"
+           required
            class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
 </div>
 
@@ -91,18 +141,45 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const feeSelect = document.querySelector('select[name="fee_type_id"]');
-        const billInput = document.querySelector('input[name="bill_amount"]');
+        const feeSelect = document.querySelector('#fee_type_id');
+        const billInput = document.querySelector('#bill_amount');
+        const startMonth = document.querySelector('#period_start_month');
+        const endMonth = document.querySelector('#period_end_month');
+        const periodPreview = document.querySelector('#period_count_preview');
 
-        if (feeSelect && billInput) {
-            feeSelect.addEventListener('change', function () {
-                const selected = this.options[this.selectedIndex];
-                const amount = selected.getAttribute('data-amount');
+        function calculateBill() {
+            if (!feeSelect || !billInput || !startMonth || !endMonth) return;
 
-                if (amount) {
-                    billInput.value = parseInt(amount);
+            const selected = feeSelect.options[feeSelect.selectedIndex];
+            const amount = Number(selected?.getAttribute('data-amount') || 0);
+
+            const start = Number(startMonth.value || 0);
+            const end = Number(endMonth.value || 0);
+
+            let count = 1;
+
+            if (start && end) {
+                if (end >= start) {
+                    count = end - start + 1;
+                } else {
+                    count = 1;
+                    endMonth.value = start;
                 }
-            });
+            }
+
+            if (periodPreview) {
+                periodPreview.textContent = count;
+            }
+
+            if (amount > 0) {
+                billInput.value = amount * count;
+            }
         }
+
+        feeSelect?.addEventListener('change', calculateBill);
+        startMonth?.addEventListener('change', calculateBill);
+        endMonth?.addEventListener('change', calculateBill);
+
+        calculateBill();
     });
 </script>
