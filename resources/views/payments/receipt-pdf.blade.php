@@ -5,61 +5,70 @@
     <title>Kwitansi {{ $payment->transaction_number }}</title>
 
     <style>
+        @page {
+            margin: 12px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: DejaVu Sans, Arial, sans-serif;
             color: #0f172a;
-            font-size: 12px;
+            font-size: 10px;
+            margin: 0;
         }
 
         .receipt {
             border: 2px solid #047857;
-            border-radius: 18px;
-            padding: 24px;
+            border-radius: 12px;
+            padding: 14px;
         }
 
         .header {
             text-align: center;
             border-bottom: 2px solid #047857;
-            padding-bottom: 14px;
-            margin-bottom: 20px;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
         }
 
         .brand {
-            font-size: 26px;
+            font-size: 22px;
             font-weight: bold;
             color: #047857;
             letter-spacing: 1px;
         }
 
         .subtitle {
-            margin-top: 4px;
-            font-size: 12px;
+            margin-top: 2px;
+            font-size: 10px;
             color: #475569;
         }
 
         .title {
-            margin-top: 18px;
+            margin-top: 8px;
             text-align: center;
-            font-size: 18px;
+            font-size: 15px;
             font-weight: bold;
-            color: #0f172a;
         }
 
         .trx {
             text-align: center;
-            margin-top: 4px;
+            margin-top: 2px;
             color: #047857;
             font-weight: bold;
+            font-size: 10px;
         }
 
         table {
             width: 100%;
-            margin-top: 22px;
+            margin-top: 10px;
             border-collapse: collapse;
         }
 
         td {
-            padding: 8px 0;
+            padding: 4px 0;
             vertical-align: top;
         }
 
@@ -75,67 +84,73 @@
         }
 
         .amount-box {
-            margin-top: 20px;
+            margin-top: 10px;
             background: #ecfdf5;
             border: 1px solid #a7f3d0;
-            border-radius: 14px;
-            padding: 16px;
+            border-radius: 10px;
+            padding: 9px;
             text-align: center;
         }
 
         .amount-label {
-            font-size: 11px;
+            font-size: 8px;
             color: #047857;
             font-weight: bold;
         }
 
         .amount {
-            margin-top: 5px;
-            font-size: 24px;
+            margin-top: 2px;
+            font-size: 18px;
             color: #047857;
             font-weight: bold;
         }
 
         .status {
             display: inline-block;
-            margin-top: 12px;
-            padding: 7px 14px;
+            margin-top: 5px;
+            padding: 4px 10px;
             border-radius: 999px;
-            font-size: 11px;
+            font-size: 9px;
             font-weight: bold;
             color: white;
             background: #059669;
         }
 
+        .small {
+            margin: 4px 0 0;
+            font-size: 9px;
+            color: #64748b;
+        }
+
         .footer {
-            margin-top: 36px;
+            margin-top: 10px;
             width: 100%;
+            clear: both;
         }
 
         .signature {
-            width: 45%;
+            width: 42%;
             float: right;
             text-align: center;
-        }
-
-        .stamp {
-            margin: 15px auto 10px;
-            width: 90px;
-            height: 90px;
-            border: 3px solid #047857;
-            border-radius: 50%;
-            color: #047857;
-            text-align: center;
-            font-size: 11px;
-            font-weight: bold;
-            line-height: 18px;
-            padding-top: 18px;
-            transform: rotate(-12deg);
-        }
-
-        .small {
             font-size: 10px;
-            color: #64748b;
+        }
+
+        .signature p {
+            margin: 3px 0;
+        }
+
+        .stamp-img {
+            display: block;
+            margin: 3px auto;
+            width: 70px;
+            height: 70px;
+            object-fit: contain;
+        }
+
+        .signature strong {
+            display: block;
+            margin-top: 3px;
+            font-size: 10px;
         }
     </style>
 </head>
@@ -173,7 +188,12 @@
             <tr>
                 <td class="label">Periode</td>
                 <td class="value">
-                    : {{ $payment->period_month ?? '-' }} {{ $payment->period_year ?? '' }}
+                    :
+                    @if($payment->period_start_month && $payment->period_end_month)
+                        {{ $payment->period_start_month }} - {{ $payment->period_end_month }} {{ $payment->period_year }}
+                    @else
+                        {{ $payment->period_month ?? '-' }} {{ $payment->period_year ?? '' }}
+                    @endif
                 </td>
             </tr>
             <tr>
@@ -196,6 +216,7 @@
 
         <div class="amount-box">
             <div class="amount-label">JUMLAH DIBAYAR</div>
+
             <div class="amount">
                 Rp {{ number_format($payment->paid_amount, 0, ',', '.') }}
             </div>
@@ -216,15 +237,16 @@
                 <p>MQ Nurul Hakim, {{ now()->format('d/m/Y') }}</p>
                 <p>Bendahara</p>
 
-                <div class="stamp">
-                    STEMPEL<br>
-                    DIGITAL<br>
-                    KHIDMAH
-                </div>
+                <img
+                    src="{{ public_path('images/stempel-mqnh.png') }}"
+                    class="stamp-img"
+                    alt="Stempel">
 
                 <strong>{{ $payment->user->name ?? 'Bendahara' }}</strong>
             </div>
         </div>
+
+        <div style="clear: both;"></div>
     </div>
 </body>
 </html>

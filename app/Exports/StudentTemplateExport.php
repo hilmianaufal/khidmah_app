@@ -10,12 +10,12 @@ class StudentTemplateExport implements FromArray, WithHeadings
     public function headings(): array
     {
         return [
-            'generation_code',
-            'name',
-            'class_name',
-            'level',
-            'dormitory',
-            'guardian_phone',
+            'kode_angkatan',
+            'nama_santri',
+            'kelas',
+            'jenjang',
+            'asrama',
+            'nomor_wa_wali',
         ];
     }
 
@@ -25,18 +25,10 @@ class StudentTemplateExport implements FromArray, WithHeadings
             [
                 'ANG-2025',
                 'Ahmad Fauzi',
-                'VII A',
-                'MTs',
-                'Al-Fatih',
+                '8B',
+                'Wustha Putra',
+                '5',
                 '628123456789',
-            ],
-            [
-                'ANG-2025',
-                'Muhammad Rizki',
-                'VIII B',
-                'MTs',
-                'Al-Hikmah',
-                '628987654321',
             ],
         ];
     }
