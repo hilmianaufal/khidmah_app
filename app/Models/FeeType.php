@@ -23,4 +23,9 @@ class FeeType extends Model
 {
     return $this->hasMany(Payment::class);
 }
+
+    public function studentBills()
+    {
+        return $this->hasMany(StudentBill::class);
+    }
 }

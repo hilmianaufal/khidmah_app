@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\FeeType;
 use App\Models\Payment;
+use App\Models\PeriodMonth;
 use App\Models\Student;
+use App\Models\StudentBill;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class PaymentController extends Controller
 {
@@ -37,7 +40,8 @@ class PaymentController extends Controller
         $request->validate([
             'student_id' => 'required|exists:students,id',
             'fee_type_id' => 'required|exists:fee_types,id',
-            'period_month' => 'nullable|string|max:20',
+            'period_start_month' => 'nullable|integer|min:1|max:12',
+            'period_end_month' => 'nullable|integer|min:1|max:12',
             'period_year' => 'nullable|string|max:10',
             'bill_amount' => 'required|numeric|min:0',
             'paid_amount' => 'required|numeric|min:0',
@@ -46,25 +50,29 @@ class PaymentController extends Controller
             'note' => 'nullable|string',
         ]);
 
+        $periodCount = $this->calculatePeriodCount(
+            $request->period_start_month,
+            $request->period_end_month
+        );
+
         $billAmount = (float) $request->bill_amount;
         $paidAmount = (float) $request->paid_amount;
         $remainingAmount = max($billAmount - $paidAmount, 0);
 
-        $status = 'unpaid';
+        $status = $this->calculateStatus($billAmount, $paidAmount);
 
-        if ($paidAmount >= $billAmount) {
-            $status = 'paid';
-        } elseif ($paidAmount > 0 && $paidAmount < $billAmount) {
-            $status = 'installment';
-        }
-
-        Payment::create([
+        $payment = Payment::create([
             'transaction_number' => $this->generateTransactionNumber(),
             'student_id' => $request->student_id,
             'fee_type_id' => $request->fee_type_id,
             'user_id' => auth()->id(),
-            'period_month' => $request->period_month,
+
+            'period_month' => null,
+            'period_start_month' => $request->period_start_month,
+            'period_end_month' => $request->period_end_month,
+            'period_count' => $periodCount,
             'period_year' => $request->period_year,
+
             'bill_amount' => $billAmount,
             'paid_amount' => $paidAmount,
             'remaining_amount' => $remainingAmount,
@@ -74,12 +82,16 @@ class PaymentController extends Controller
             'note' => $request->note,
         ]);
 
-        return redirect()->route('payments.index')->with('success', 'Pembayaran berhasil disimpan.');
+        $this->syncMonthlyBills($payment);
+
+        return redirect()
+            ->route('payments.index')
+            ->with('success', 'Pembayaran berhasil disimpan.');
     }
 
     public function show(Payment $payment)
     {
-        $payment->load(['student', 'feeType', 'user']);
+        $payment->load(['student', 'feeType', 'user', 'studentBills.periodMonth']);
 
         return view('payments.show', compact('payment'));
     }
@@ -97,7 +109,8 @@ class PaymentController extends Controller
         $request->validate([
             'student_id' => 'required|exists:students,id',
             'fee_type_id' => 'required|exists:fee_types,id',
-            'period_month' => 'nullable|string|max:20',
+            'period_start_month' => 'nullable|integer|min:1|max:12',
+            'period_end_month' => 'nullable|integer|min:1|max:12',
             'period_year' => 'nullable|string|max:10',
             'bill_amount' => 'required|numeric|min:0',
             'paid_amount' => 'required|numeric|min:0',
@@ -106,23 +119,29 @@ class PaymentController extends Controller
             'note' => 'nullable|string',
         ]);
 
+        $this->resetLinkedMonthlyBills($payment);
+
+        $periodCount = $this->calculatePeriodCount(
+            $request->period_start_month,
+            $request->period_end_month
+        );
+
         $billAmount = (float) $request->bill_amount;
         $paidAmount = (float) $request->paid_amount;
         $remainingAmount = max($billAmount - $paidAmount, 0);
 
-        $status = 'unpaid';
-
-        if ($paidAmount >= $billAmount) {
-            $status = 'paid';
-        } elseif ($paidAmount > 0 && $paidAmount < $billAmount) {
-            $status = 'installment';
-        }
+        $status = $this->calculateStatus($billAmount, $paidAmount);
 
         $payment->update([
             'student_id' => $request->student_id,
             'fee_type_id' => $request->fee_type_id,
-            'period_month' => $request->period_month,
+
+            'period_month' => null,
+            'period_start_month' => $request->period_start_month,
+            'period_end_month' => $request->period_end_month,
+            'period_count' => $periodCount,
             'period_year' => $request->period_year,
+
             'bill_amount' => $billAmount,
             'paid_amount' => $paidAmount,
             'remaining_amount' => $remainingAmount,
@@ -132,14 +151,182 @@ class PaymentController extends Controller
             'note' => $request->note,
         ]);
 
-        return redirect()->route('payments.index')->with('success', 'Pembayaran berhasil diperbarui.');
+        $this->syncMonthlyBills($payment);
+
+        return redirect()
+            ->route('payments.index')
+            ->with('success', 'Pembayaran berhasil diperbarui.');
     }
 
     public function destroy(Payment $payment)
     {
+        $this->resetLinkedMonthlyBills($payment);
+
         $payment->delete();
 
-        return redirect()->route('payments.index')->with('success', 'Pembayaran berhasil dihapus.');
+        return redirect()
+            ->route('payments.index')
+            ->with('success', 'Pembayaran berhasil dihapus.');
+    }
+
+    public function receiptPdf(Payment $payment)
+    {
+        $payment->load(['student', 'feeType', 'user', 'studentBills.periodMonth']);
+
+        $pdf = Pdf::loadView('payments.receipt-pdf', compact('payment'))
+            ->setPaper('a5', 'portrait');
+
+        return $pdf->download('kwitansi-' . $payment->transaction_number . '.pdf');
+    }
+
+    public function sendReceiptWhatsapp(Payment $payment)
+    {
+        $payment->load(['student', 'feeType', 'user', 'studentBills.periodMonth']);
+
+        $phone = $payment->student->guardian_phone;
+
+        if (! $phone) {
+            return back()->with('error', 'Nomor WhatsApp wali belum diisi.');
+        }
+
+        $phone = preg_replace('/[^0-9]/', '', $phone);
+
+        if (str_starts_with($phone, '0')) {
+            $phone = '62' . substr($phone, 1);
+        }
+
+        $period = $this->formatPaymentPeriod($payment);
+
+        $message = "Assalamu'alaikum Wr. Wb.\n\n";
+        $message .= "Yth. Wali Santri dari *{$payment->student->name}*\n\n";
+        $message .= "Pembayaran telah kami terima:\n";
+        $message .= "No. Transaksi: {$payment->transaction_number}\n";
+        $message .= "Jenis Tagihan: {$payment->feeType->name}\n";
+        $message .= "Periode: {$period}\n";
+        $message .= "Nominal Dibayar: Rp " . number_format($payment->paid_amount, 0, ',', '.') . "\n";
+        $message .= "Status: {$payment->status_label}\n";
+
+        if ($payment->remaining_amount > 0) {
+            $message .= "Sisa Tagihan: Rp " . number_format($payment->remaining_amount, 0, ',', '.') . "\n";
+        }
+
+        $message .= "\nTerima kasih.\n";
+        $message .= "Bendahara MQ Nurul Hakim\n";
+        $message .= "KHIDMAH";
+
+        $url = 'https://wa.me/' . $phone . '?text=' . urlencode($message);
+
+        return redirect()->away($url);
+    }
+
+    private function calculatePeriodCount($startMonth, $endMonth): int
+    {
+        if (! $startMonth || ! $endMonth) {
+            return 1;
+        }
+
+        if ((int) $endMonth < (int) $startMonth) {
+            return 1;
+        }
+
+        return ((int) $endMonth - (int) $startMonth) + 1;
+    }
+
+    private function calculateStatus(float $billAmount, float $paidAmount): string
+    {
+        if ($paidAmount >= $billAmount) {
+            return 'paid';
+        }
+
+        if ($paidAmount > 0 && $paidAmount < $billAmount) {
+            return 'installment';
+        }
+
+        return 'unpaid';
+    }
+
+    private function syncMonthlyBills(Payment $payment): void
+    {
+        if (! $payment->period_start_month || ! $payment->period_end_month || ! $payment->period_year) {
+            return;
+        }
+
+        if ($payment->paid_amount < $payment->bill_amount) {
+            return;
+        }
+
+        $periodMonthIds = PeriodMonth::whereBetween('month', [
+                $payment->period_start_month,
+                $payment->period_end_month,
+            ])
+            ->where('year', $payment->period_year)
+            ->pluck('id');
+
+        if ($periodMonthIds->isEmpty()) {
+            return;
+        }
+
+        $bills = StudentBill::where('student_id', $payment->student_id)
+            ->where('fee_type_id', $payment->fee_type_id)
+            ->whereIn('period_month_id', $periodMonthIds)
+            ->whereIn('status', ['unpaid', 'installment'])
+            ->get();
+
+        foreach ($bills as $bill) {
+            $bill->update([
+                'paid_amount' => $bill->amount,
+                'remaining_amount' => 0,
+                'status' => 'paid',
+            ]);
+
+            $payment->studentBills()->syncWithoutDetaching([$bill->id]);
+        }
+    }
+
+    private function resetLinkedMonthlyBills(Payment $payment): void
+    {
+        $payment->loadMissing('studentBills');
+
+        foreach ($payment->studentBills as $bill) {
+            $bill->update([
+                'paid_amount' => 0,
+                'remaining_amount' => $bill->amount,
+                'status' => 'unpaid',
+            ]);
+        }
+
+        $payment->studentBills()->detach();
+    }
+
+    private function formatPaymentPeriod(Payment $payment): string
+    {
+        $months = [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+
+        if ($payment->period_start_month && $payment->period_end_month) {
+            $start = $months[(int) $payment->period_start_month] ?? $payment->period_start_month;
+            $end = $months[(int) $payment->period_end_month] ?? $payment->period_end_month;
+
+            if ($payment->period_start_month == $payment->period_end_month) {
+                return $start . ' ' . $payment->period_year;
+            }
+
+            return $start . ' - ' . $end . ' ' . $payment->period_year;
+        }
+
+        return trim(($payment->period_month ?? '-') . ' ' . ($payment->period_year ?? ''));
     }
 
     private function generateTransactionNumber(): string
@@ -154,51 +341,4 @@ class PaymentController extends Controller
 
         return 'KHD-' . $date . '-' . str_pad($sequence, 4, '0', STR_PAD_LEFT);
     }
-
-    public function receiptPdf(Payment $payment)
-    {
-        $payment->load(['student', 'feeType', 'user']);
-
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('payments.receipt-pdf', compact('payment'))
-            ->setPaper('a5', 'portrait');
-
-        return $pdf->download('kwitansi-' . $payment->transaction_number . '.pdf');
-    }
-    public function sendReceiptWhatsapp(Payment $payment)
-{
-    $payment->load(['student', 'feeType', 'user']);
-
-    $phone = $payment->student->guardian_phone;
-
-    if (! $phone) {
-        return back()->with('error', 'Nomor WhatsApp wali belum diisi.');
-    }
-
-    $phone = preg_replace('/[^0-9]/', '', $phone);
-
-    if (str_starts_with($phone, '0')) {
-        $phone = '62' . substr($phone, 1);
-    }
-
-    $message = "Assalamu'alaikum Wr. Wb.\n\n";
-    $message .= "Yth. Wali Santri dari *{$payment->student->name}*\n\n";
-    $message .= "Pembayaran telah kami terima:\n";
-    $message .= "No. Transaksi: {$payment->transaction_number}\n";
-    $message .= "Jenis Tagihan: {$payment->feeType->name}\n";
-    $message .= "Periode: {$payment->period_month} {$payment->period_year}\n";
-    $message .= "Nominal Dibayar: Rp " . number_format($payment->paid_amount, 0, ',', '.') . "\n";
-    $message .= "Status: {$payment->status_label}\n";
-
-    if ($payment->remaining_amount > 0) {
-        $message .= "Sisa Tagihan: Rp " . number_format($payment->remaining_amount, 0, ',', '.') . "\n";
-    }
-
-    $message .= "\nTerima kasih.\n";
-    $message .= "Bendahara MQ Nurul Hakim\n";
-    $message .= "KHIDMAH";
-
-    $url = 'https://wa.me/' . $phone . '?text=' . urlencode($message);
-
-    return redirect()->away($url);
-}
 }

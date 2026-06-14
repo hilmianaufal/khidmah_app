@@ -189,8 +189,32 @@
                 <td class="label">Periode</td>
                 <td class="value">
                     :
+                    @php
+                        $months = [
+                            1 => 'Januari',
+                            2 => 'Februari',
+                            3 => 'Maret',
+                            4 => 'April',
+                            5 => 'Mei',
+                            6 => 'Juni',
+                            7 => 'Juli',
+                            8 => 'Agustus',
+                            9 => 'September',
+                            10 => 'Oktober',
+                            11 => 'November',
+                            12 => 'Desember',
+                        ];
+
+                        $startMonth = $months[(int) $payment->period_start_month] ?? null;
+                        $endMonth = $months[(int) $payment->period_end_month] ?? null;
+                    @endphp
+
                     @if($payment->period_start_month && $payment->period_end_month)
-                        {{ $payment->period_start_month }} - {{ $payment->period_end_month }} {{ $payment->period_year }}
+                        @if($payment->period_start_month == $payment->period_end_month)
+                            {{ $startMonth }} {{ $payment->period_year }}
+                        @else
+                            {{ $startMonth }} - {{ $endMonth }} {{ $payment->period_year }}
+                        @endif
                     @else
                         {{ $payment->period_month ?? '-' }} {{ $payment->period_year ?? '' }}
                     @endif

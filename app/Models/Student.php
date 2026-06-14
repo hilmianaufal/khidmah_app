@@ -26,4 +26,8 @@ class Student extends Model
     {
         return $this->hasMany(ReminderLog::class);
     }
+    public function bills()
+    {
+        return $this->hasMany(StudentBill::class);
+    }
 }

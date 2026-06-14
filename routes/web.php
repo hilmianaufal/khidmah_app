@@ -2,11 +2,14 @@
 use App\Http\Controllers\ArrearsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FeeTypeController;
+use App\Http\Controllers\MonthlyArrearController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PeriodMonthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\ReminderSettingController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\StudentBillGenerateController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -49,6 +52,12 @@ Route::middleware(['auth', 'role:admin,bendahara'])->group(function () {
     Route::get('/reminders/{payment}/send', [ReminderController::class, 'send'])->name('reminders.send');
 
     Route::resource('reminder-settings', ReminderSettingController::class);
+    Route::get('/student-bills/generate', [StudentBillGenerateController::class, 'create'])
+    ->name('student-bills.generate');
+
+    Route::post('/student-bills/generate', [StudentBillGenerateController::class, 'store'])
+        ->name('student-bills.generate.store');
+    Route::resource('period-months', PeriodMonthController::class);
 });
 
 /*
@@ -77,6 +86,11 @@ Route::post('/students-import', [StudentController::class, 'import'])
         ->name('students.import');
         Route::get('/students-import-template', [StudentController::class, 'downloadTemplate'])
     ->name('students.import.template');
+    Route::get('/monthly-arrears', [MonthlyArrearController::class, 'index'])
+    ->name('monthly-arrears.index');
+
+    Route::get('/monthly-arrears/{student}/{feeType}', [MonthlyArrearController::class, 'show'])
+    ->name('monthly-arrears.show');
 });
 
 require __DIR__.'/auth.php';

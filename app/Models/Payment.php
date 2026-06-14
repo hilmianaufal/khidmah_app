@@ -70,4 +70,10 @@ class Payment extends Model
             default => 'red',
         };
     }
+
+    public function studentBills()
+    {
+        return $this->belongsToMany(StudentBill::class, 'payment_student_bill')
+            ->withTimestamps();
+    }
 }

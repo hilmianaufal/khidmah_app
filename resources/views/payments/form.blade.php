@@ -83,9 +83,10 @@
 
     <div class="mt-3">
         <label class="text-xs font-bold text-slate-700">Tahun</label>
-        <input name="period_year"
-               value="{{ old('period_year', $payment?->period_year ?? date('Y')) }}"
-               class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
+        <input type="number"
+                name="period_year"
+                value="{{ old('period_year', $payment?->period_year ?? date('Y')) }}"
+                class="mt-2 w-full rounded-2xl border-slate-200 px-4 py-3 text-sm font-semibold">
     </div>
 
     <div class="mt-3 rounded-2xl bg-white p-4">
@@ -143,6 +144,7 @@
     document.addEventListener('DOMContentLoaded', function () {
         const feeSelect = document.querySelector('#fee_type_id');
         const billInput = document.querySelector('#bill_amount');
+        const paidInput = document.querySelector('input[name="paid_amount"]');
         const startMonth = document.querySelector('#period_start_month');
         const endMonth = document.querySelector('#period_end_month');
         const periodPreview = document.querySelector('#period_count_preview');
@@ -172,7 +174,13 @@
             }
 
             if (amount > 0) {
-                billInput.value = amount * count;
+                const total = amount * count;
+
+                billInput.value = total;
+
+                if (paidInput && (!paidInput.value || Number(paidInput.value) === 0)) {
+                    paidInput.value = total;
+                }
             }
         }
 

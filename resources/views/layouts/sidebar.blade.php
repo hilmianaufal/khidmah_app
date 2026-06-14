@@ -87,8 +87,15 @@
                 <span class="text-lg">💳</span>
                 <span>Pembayaran</span>
             </a>
-        @endif
 
+        @endif
+        @if (in_array($role, ['admin', 'bendahara']))
+            <a href="{{ route('period-months.index') }}"
+            class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('period-months.*') }}">
+                <span class="text-lg">🗓️</span>
+                <span>Periode Bulanan</span>
+            </a>
+        @endif
         <a href="{{ route('arrears.index') }}"
            class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('arrears.*', 'red') }}">
             <span class="text-lg">⚠️</span>
@@ -107,19 +114,24 @@
                 <span class="text-lg">⚙️</span>
                 <span>Atur Reminder</span>
             </a>
+            <a href="{{ route('reminders.logs') }}"
+               class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('reminders.logs') }}">
+                <span class="text-lg">🕘</span>
+                <span>Riwayat Reminder</span>
+            </a>
+
+            <a href="{{ route('reports.payments') }}"
+               class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('reports.*', 'indigo') }}">
+                <span class="text-lg">📊</span>
+                <span>Laporan</span>
+            </a>
+            <a href="{{ route('monthly-arrears.index') }}"
+                class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('monthly-arrears.*', 'red') }}">
+                    <span class="text-lg">📅</span>
+                    <span>Tunggakan Bulanan</span>
+                </a>
         @endif
 
-        <a href="{{ route('reminders.logs') }}"
-           class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('reminders.logs') }}">
-            <span class="text-lg">🕘</span>
-            <span>Riwayat Reminder</span>
-        </a>
-
-        <a href="{{ route('reports.payments') }}"
-           class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('reports.*', 'indigo') }}">
-            <span class="text-lg">📊</span>
-            <span>Laporan</span>
-        </a>
 
         @if ($role === 'admin')
             <a href="{{ route('users.index') }}"
