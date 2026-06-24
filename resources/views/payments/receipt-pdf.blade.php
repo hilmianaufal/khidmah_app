@@ -83,6 +83,42 @@
             color: #0f172a;
         }
 
+        .detail-box {
+            margin-top: 10px;
+            border: 1px solid #d1fae5;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .detail-title {
+            background: #ecfdf5;
+            color: #047857;
+            font-size: 8px;
+            font-weight: bold;
+            padding: 6px;
+            text-align: center;
+        }
+
+        .detail-table {
+            width: 100%;
+            margin-top: 0;
+            border-collapse: collapse;
+        }
+
+        .detail-table th {
+            background: #047857;
+            color: #ffffff;
+            font-size: 8px;
+            padding: 5px;
+            text-align: left;
+        }
+
+        .detail-table td {
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 8px;
+            padding: 5px;
+        }
+
         .amount-box {
             margin-top: 10px;
             background: #ecfdf5;
@@ -182,43 +218,8 @@
                 <td class="value">: {{ $payment->student->dormitory ?? '-' }}</td>
             </tr>
             <tr>
-                <td class="label">Jenis Tagihan</td>
-                <td class="value">: {{ $payment->feeType->name ?? '-' }}</td>
-            </tr>
-            <tr>
-                <td class="label">Periode</td>
-                <td class="value">
-                    :
-                    @php
-                        $months = [
-                            1 => 'Januari',
-                            2 => 'Februari',
-                            3 => 'Maret',
-                            4 => 'April',
-                            5 => 'Mei',
-                            6 => 'Juni',
-                            7 => 'Juli',
-                            8 => 'Agustus',
-                            9 => 'September',
-                            10 => 'Oktober',
-                            11 => 'November',
-                            12 => 'Desember',
-                        ];
-
-                        $startMonth = $months[(int) $payment->period_start_month] ?? null;
-                        $endMonth = $months[(int) $payment->period_end_month] ?? null;
-                    @endphp
-
-                    @if($payment->period_start_month && $payment->period_end_month)
-                        @if($payment->period_start_month == $payment->period_end_month)
-                            {{ $startMonth }} {{ $payment->period_year }}
-                        @else
-                            {{ $startMonth }} - {{ $endMonth }} {{ $payment->period_year }}
-                        @endif
-                    @else
-                        {{ $payment->period_month ?? '-' }} {{ $payment->period_year ?? '' }}
-                    @endif
-                </td>
+                <td class="label">Jumlah Rincian</td>
+                <td class="value">: {{ $payment->items->count() }} Tagihan</td>
             </tr>
             <tr>
                 <td class="label">Metode Bayar</td>
@@ -237,6 +238,60 @@
                 <td class="value">: {{ $payment->user->name ?? '-' }}</td>
             </tr>
         </table>
+
+        @if ($payment->items->count())
+            <div class="detail-box">
+                <div class="detail-title">RINCIAN TAGIHAN DIBAYAR</div>
+
+                <table class="detail-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 8%;">No</th>
+                            <th style="width: 38%;">Tagihan</th>
+                            <th style="width: 30%;">Periode</th>
+                            <th style="width: 24%;">Nominal</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach ($payment->items as $item)
+                            <tr>
+                                <td>{{ $loop->iteration }}</td>
+                                <td>{{ $item->studentBill->feeType->name ?? '-' }}</td>
+                                <td>
+                                    {{ $item->studentBill->periodMonth->name ?? 'Tagihan Tahunan' }}
+                                </td>
+                                <td>
+                                    Rp {{ number_format($item->amount, 0, ',', '.') }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @else
+            <div class="detail-box">
+                <div class="detail-title">RINCIAN TAGIHAN DIBAYAR</div>
+
+                <table class="detail-table">
+                    <tbody>
+                        <tr>
+                            <td>{{ $payment->feeType->name ?? '-' }}</td>
+                            <td>
+                                @if($payment->period_start_month && $payment->period_end_month)
+                                    {{ $payment->period_start_month }} - {{ $payment->period_end_month }} {{ $payment->period_year }}
+                                @else
+                                    {{ $payment->period_month ?? '-' }} {{ $payment->period_year ?? '' }}
+                                @endif
+                            </td>
+                            <td>
+                                Rp {{ number_format($payment->paid_amount, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        @endif
 
         <div class="amount-box">
             <div class="amount-label">JUMLAH DIBAYAR</div>
@@ -262,7 +317,7 @@
                 <p>Bendahara</p>
 
                 <img
-                    src="{{ public_path('images/stempel-mqnh.png') }}"
+                    src="{{ public_path('images/stempel-mqnh.jpeg') }}"
                     class="stamp-img"
                     alt="Stempel">
 

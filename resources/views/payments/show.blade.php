@@ -49,7 +49,37 @@
                     </div>
                 </div>
             </div>
+            @if ($payment->items->count())
+                <div class="mt-6 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+                    <p class="text-xs font-black text-emerald-600">RINCIAN TAGIHAN</p>
+                    <h2 class="mt-1 text-lg font-black text-slate-800">
+                        Tagihan yang Dibayar
+                    </h2>
 
+                    <div class="mt-4 space-y-3">
+                        @foreach ($payment->items as $item)
+                            <div class="rounded-2xl bg-slate-50 p-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p class="text-sm font-black text-slate-800">
+                                            {{ $item->studentBill->feeType->name ?? '-' }}
+                                        </p>
+
+                                        <p class="mt-1 text-xs font-bold text-slate-500">
+                                            {{ $item->studentBill->periodMonth->name ?? 'Tagihan Tahunan' }}
+                                            • {{ $item->studentBill->academicYear->name ?? '-' }}
+                                        </p>
+                                    </div>
+
+                                    <p class="text-sm font-black text-emerald-700">
+                                        Rp {{ number_format($item->amount, 0, ',', '.') }}
+                                    </p>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
                 <div class="mt-6 space-y-3">
                     <a href="{{ route('payments.receipt.pdf', $payment) }}"
                     class="block rounded-2xl bg-emerald-600 px-4 py-4 text-center text-sm font-black text-white shadow-lg">

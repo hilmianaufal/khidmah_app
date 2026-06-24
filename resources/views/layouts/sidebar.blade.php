@@ -87,6 +87,13 @@
                 <span class="text-lg">💳</span>
                 <span>Pembayaran</span>
             </a>
+            @if (in_array($role, ['admin', 'bendahara']))
+                <a href="{{ route('student-bills.generate.annual') }}"
+                class="flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-extrabold transition {{ $menuClass('student-bills.generate.annual*', 'indigo') }}">
+                    <span class="text-lg">🏗️</span>
+                    <span>Generate Tahunan</span>
+                </a>
+            @endif
 
         @endif
         @if (in_array($role, ['admin', 'bendahara']))

@@ -2,32 +2,48 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Payment;
 use App\Models\ReminderLog;
 use App\Models\ReminderSetting;
+use App\Models\StudentBill;
 
 class ReminderController extends Controller
 {
     public function index()
     {
-        $arrears = Payment::with(['student', 'feeType'])
+        $arrears = StudentBill::with([
+                'student',
+                'feeType',
+                'academicYear',
+                'semester',
+                'periodMonth',
+            ])
             ->whereIn('status', ['unpaid', 'installment'])
             ->where('remaining_amount', '>', 0)
+            ->whereHas('student', function ($query) {
+                $query->whereNotNull('guardian_phone')
+                    ->where('guardian_phone', '!=', '');
+            })
             ->latest()
             ->paginate(10);
 
         return view('reminders.index', compact('arrears'));
     }
 
-    public function send(Payment $payment)
+    public function send(StudentBill $studentBill)
     {
-        $payment->load(['student', 'feeType']);
+        $studentBill->load([
+            'student',
+            'feeType',
+            'academicYear',
+            'semester',
+            'periodMonth',
+        ]);
 
-        if (! $payment->student->guardian_phone) {
+        if (! $studentBill->student->guardian_phone) {
             ReminderLog::create([
-                'payment_id' => $payment->id,
-                'student_id' => $payment->student_id,
-                'fee_type_id' => $payment->fee_type_id,
+                'payment_id' => null,
+                'student_id' => $studentBill->student_id,
+                'fee_type_id' => $studentBill->fee_type_id,
                 'user_id' => auth()->id(),
                 'guardian_phone' => null,
                 'message' => null,
@@ -39,21 +55,25 @@ class ReminderController extends Controller
             return back()->with('error', 'Nomor WhatsApp wali belum diisi.');
         }
 
-        $phone = preg_replace('/[^0-9]/', '', $payment->student->guardian_phone);
+        $phone = preg_replace('/[^0-9]/', '', $studentBill->student->guardian_phone);
 
         if (str_starts_with($phone, '0')) {
             $phone = '62' . substr($phone, 1);
         }
 
         $setting = ReminderSetting::where('is_active', true)
-            ->where(function ($query) use ($payment) {
-                $query->where('fee_type_id', $payment->fee_type_id)
+            ->where(function ($query) use ($studentBill) {
+                $query->where('fee_type_id', $studentBill->fee_type_id)
                     ->orWhereNull('fee_type_id');
             })
             ->latest()
             ->first();
 
         $template = $setting?->message_template ?? $this->defaultTemplate();
+
+        $period = $studentBill->periodMonth->name
+            ?? $studentBill->academicYear->name
+            ?? '-';
 
         $message = str_replace(
             [
@@ -65,26 +85,28 @@ class ReminderController extends Controller
                 '{sisa_tunggakan}',
             ],
             [
-                $payment->student->name,
-                $payment->feeType->name,
-                trim(($payment->period_month ?? '-') . ' ' . ($payment->period_year ?? '')),
-                number_format($payment->bill_amount, 0, ',', '.'),
-                number_format($payment->paid_amount, 0, ',', '.'),
-                number_format($payment->remaining_amount, 0, ',', '.'),
+                $studentBill->student->name,
+                $studentBill->feeType->name,
+                $period,
+                number_format($studentBill->amount, 0, ',', '.'),
+                number_format($studentBill->paid_amount, 0, ',', '.'),
+                number_format($studentBill->remaining_amount, 0, ',', '.'),
             ],
             $template
         );
-            ReminderLog::create([
-                'payment_id' => $payment->id,
-                'student_id' => $payment->student_id,
-                'fee_type_id' => $payment->fee_type_id,
-                'user_id' => auth()->id(),
-                'guardian_phone' => $phone,
-                'message' => $message,
-                'status' => 'success',
-                'note' => 'Reminder dibuka melalui WhatsApp.',
-                'sent_at' => now(),
-            ]);
+
+        ReminderLog::create([
+            'payment_id' => null,
+            'student_id' => $studentBill->student_id,
+            'fee_type_id' => $studentBill->fee_type_id,
+            'user_id' => auth()->id(),
+            'guardian_phone' => $phone,
+            'message' => $message,
+            'status' => 'success',
+            'note' => 'Reminder dibuka melalui WhatsApp.',
+            'sent_at' => now(),
+        ]);
+
         $url = 'https://wa.me/' . $phone . '?text=' . urlencode($message);
 
         return redirect()->away($url);
@@ -106,7 +128,7 @@ class ReminderController extends Controller
 
     public function logs()
     {
-        $logs = \App\Models\ReminderLog::with(['student', 'feeType', 'user'])
+        $logs = ReminderLog::with(['student', 'feeType', 'user'])
             ->latest()
             ->paginate(15);
 

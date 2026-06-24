@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\PaymentItem;
 use App\Models\ReminderLog;
 use Illuminate\Database\Eloquent\Model;
 
@@ -76,4 +77,18 @@ class Payment extends Model
         return $this->belongsToMany(StudentBill::class, 'payment_student_bill')
             ->withTimestamps();
     }
+    public function items()
+    {
+        return $this->hasMany(PaymentItem::class);
+    }
+
+
+    public function studentBill()
+    {
+        return $this->belongsTo(StudentBill::class);
+    }
+
+
+
+
 }

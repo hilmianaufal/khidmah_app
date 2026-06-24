@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\FeeType;
 use App\Models\Payment;
+use App\Models\PaymentItem;
 use App\Models\PeriodMonth;
 use App\Models\Student;
 use App\Models\StudentBill;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class PaymentController extends Controller
 {
@@ -22,76 +23,113 @@ class PaymentController extends Controller
         return view('payments.index', compact('payments'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $students = Student::where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        $feeTypes = FeeType::where('is_active', true)
-            ->orderBy('name')
-            ->get();
+        $selectedStudent = null;
+        $studentBills = collect();
 
-        return view('payments.create', compact('students', 'feeTypes'));
+        if ($request->filled('student_id')) {
+            $selectedStudent = Student::find($request->student_id);
+
+            $studentBills = StudentBill::with(['feeType', 'periodMonth', 'academicYear', 'semester'])
+                ->where('student_id', $request->student_id)
+                ->whereIn('status', ['unpaid', 'installment'])
+                ->where('remaining_amount', '>', 0)
+                ->orderBy('period_month_id')
+                ->get();
+        }
+
+        return view('payments.create', compact(
+            'students',
+            'selectedStudent',
+            'studentBills'
+        ));
     }
 
     public function store(Request $request)
     {
         $request->validate([
             'student_id' => 'required|exists:students,id',
-            'fee_type_id' => 'required|exists:fee_types,id',
-            'period_start_month' => 'nullable|integer|min:1|max:12',
-            'period_end_month' => 'nullable|integer|min:1|max:12',
-            'period_year' => 'nullable|string|max:10',
-            'bill_amount' => 'required|numeric|min:0',
-            'paid_amount' => 'required|numeric|min:0',
+            'student_bill_ids' => 'required|array|min:1',
+            'student_bill_ids.*' => 'exists:student_bills,id',
             'payment_method' => 'required|in:cash,transfer',
             'payment_date' => 'required|date',
             'note' => 'nullable|string',
         ]);
 
-        $periodCount = $this->calculatePeriodCount(
-            $request->period_start_month,
-            $request->period_end_month
-        );
+        $bills = StudentBill::with(['feeType', 'periodMonth'])
+            ->where('student_id', $request->student_id)
+            ->whereIn('id', $request->student_bill_ids)
+            ->whereIn('status', ['unpaid', 'installment'])
+            ->where('remaining_amount', '>', 0)
+            ->get();
 
-        $billAmount = (float) $request->bill_amount;
-        $paidAmount = (float) $request->paid_amount;
-        $remainingAmount = max($billAmount - $paidAmount, 0);
+        if ($bills->isEmpty()) {
+            return back()->withErrors([
+                'student_bill_ids' => 'Tidak ada tagihan yang dipilih.',
+            ])->withInput();
+        }
 
-        $status = $this->calculateStatus($billAmount, $paidAmount);
+        $total = $bills->sum('remaining_amount');
+
+        $firstBill = $bills->first();
 
         $payment = Payment::create([
             'transaction_number' => $this->generateTransactionNumber(),
             'student_id' => $request->student_id,
-            'fee_type_id' => $request->fee_type_id,
+            'fee_type_id' => $firstBill->fee_type_id,
             'user_id' => auth()->id(),
 
             'period_month' => null,
-            'period_start_month' => $request->period_start_month,
-            'period_end_month' => $request->period_end_month,
-            'period_count' => $periodCount,
-            'period_year' => $request->period_year,
+            'period_start_month' => null,
+            'period_end_month' => null,
+            'period_count' => $bills->count(),
+            'period_year' => $firstBill->periodMonth->year ?? date('Y'),
 
-            'bill_amount' => $billAmount,
-            'paid_amount' => $paidAmount,
-            'remaining_amount' => $remainingAmount,
+            'bill_amount' => $total,
+            'paid_amount' => $total,
+            'remaining_amount' => 0,
             'payment_method' => $request->payment_method,
-            'status' => $status,
+            'status' => 'paid',
             'payment_date' => $request->payment_date,
             'note' => $request->note,
         ]);
 
-        $this->syncMonthlyBills($payment);
+        foreach ($bills as $bill) {
+            PaymentItem::create([
+                'payment_id' => $payment->id,
+                'student_bill_id' => $bill->id,
+                'amount' => $bill->remaining_amount,
+            ]);
+
+            $bill->update([
+                'paid_amount' => $bill->amount,
+                'remaining_amount' => 0,
+                'status' => 'paid',
+            ]);
+
+            $payment->studentBills()->syncWithoutDetaching([$bill->id]);
+        }
 
         return redirect()
-            ->route('payments.index')
-            ->with('success', 'Pembayaran berhasil disimpan.');
+            ->route('payments.show', $payment)
+            ->with('success', 'Pembayaran multi tagihan berhasil disimpan.');
     }
-
     public function show(Payment $payment)
     {
-        $payment->load(['student', 'feeType', 'user', 'studentBills.periodMonth']);
+        $payment->load([
+            'student',
+            'feeType',
+            'user',
+            'items.studentBill.feeType',
+            'items.studentBill.periodMonth',
+            'items.studentBill.academicYear',
+            'items.studentBill.semester',
+        ]);
 
         return view('payments.show', compact('payment'));
     }
@@ -158,20 +196,27 @@ class PaymentController extends Controller
             ->with('success', 'Pembayaran berhasil diperbarui.');
     }
 
-    public function destroy(Payment $payment)
-    {
-        $this->resetLinkedMonthlyBills($payment);
+        public function destroy(Payment $payment)
+        {
+            $this->resetLinkedMonthlyBills($payment);
 
-        $payment->delete();
+            $payment->delete();
 
-        return redirect()
-            ->route('payments.index')
-            ->with('success', 'Pembayaran berhasil dihapus.');
-    }
-
+            return redirect()
+                ->route('payments.index')
+                ->with('success', 'Pembayaran berhasil dihapus dan tagihan dikembalikan menjadi belum bayar.');
+        }
     public function receiptPdf(Payment $payment)
     {
-        $payment->load(['student', 'feeType', 'user', 'studentBills.periodMonth']);
+        $payment->load([
+            'student',
+            'feeType',
+            'user',
+            'items.studentBill.feeType',
+            'items.studentBill.periodMonth',
+            'items.studentBill.academicYear',
+            'items.studentBill.semester',
+        ]);
 
         $pdf = Pdf::loadView('payments.receipt-pdf', compact('payment'))
             ->setPaper('a5', 'portrait');
@@ -181,7 +226,15 @@ class PaymentController extends Controller
 
     public function sendReceiptWhatsapp(Payment $payment)
     {
-        $payment->load(['student', 'feeType', 'user', 'studentBills.periodMonth']);
+        $payment->load([
+            'student',
+            'feeType',
+            'user',
+            'items.studentBill.feeType',
+            'items.studentBill.periodMonth',
+            'items.studentBill.academicYear',
+            'items.studentBill.semester',
+        ]);
 
         $phone = $payment->student->guardian_phone;
 
@@ -195,15 +248,29 @@ class PaymentController extends Controller
             $phone = '62' . substr($phone, 1);
         }
 
-        $period = $this->formatPaymentPeriod($payment);
-
         $message = "Assalamu'alaikum Wr. Wb.\n\n";
         $message .= "Yth. Wali Santri dari *{$payment->student->name}*\n\n";
         $message .= "Pembayaran telah kami terima:\n";
         $message .= "No. Transaksi: {$payment->transaction_number}\n";
-        $message .= "Jenis Tagihan: {$payment->feeType->name}\n";
-        $message .= "Periode: {$period}\n";
-        $message .= "Nominal Dibayar: Rp " . number_format($payment->paid_amount, 0, ',', '.') . "\n";
+        $message .= "Tanggal: " . $payment->payment_date->format('d/m/Y') . "\n";
+        $message .= "Metode: " . ($payment->payment_method === 'cash' ? 'Tunai' : 'Transfer') . "\n\n";
+
+        $message .= "*Rincian Pembayaran:*\n";
+
+        if ($payment->items->count()) {
+            foreach ($payment->items as $index => $item) {
+                $bill = $item->studentBill;
+
+                $message .= ($index + 1) . ". ";
+                $message .= ($bill->feeType->name ?? '-') . " - ";
+                $message .= ($bill->periodMonth->name ?? 'Tagihan Tahunan');
+                $message .= " : Rp " . number_format($item->amount, 0, ',', '.') . "\n";
+            }
+        } else {
+            $message .= "1. " . ($payment->feeType->name ?? '-') . " : Rp " . number_format($payment->paid_amount, 0, ',', '.') . "\n";
+        }
+
+        $message .= "\nTotal Dibayar: *Rp " . number_format($payment->paid_amount, 0, ',', '.') . "*\n";
         $message .= "Status: {$payment->status_label}\n";
 
         if ($payment->remaining_amount > 0) {
@@ -283,20 +350,34 @@ class PaymentController extends Controller
         }
     }
 
-    private function resetLinkedMonthlyBills(Payment $payment): void
-    {
-        $payment->loadMissing('studentBills');
-
-        foreach ($payment->studentBills as $bill) {
-            $bill->update([
-                'paid_amount' => 0,
-                'remaining_amount' => $bill->amount,
-                'status' => 'unpaid',
+        private function resetLinkedMonthlyBills(Payment $payment): void
+        {
+            $payment->loadMissing([
+                'items.studentBill',
+                'studentBills',
             ]);
-        }
 
-        $payment->studentBills()->detach();
-    }
+            foreach ($payment->items as $item) {
+                if ($item->studentBill) {
+                    $item->studentBill->update([
+                        'paid_amount' => 0,
+                        'remaining_amount' => $item->studentBill->amount,
+                        'status' => 'unpaid',
+                    ]);
+                }
+            }
+
+            foreach ($payment->studentBills as $bill) {
+                $bill->update([
+                    'paid_amount' => 0,
+                    'remaining_amount' => $bill->amount,
+                    'status' => 'unpaid',
+                ]);
+            }
+
+            $payment->studentBills()->detach();
+            $payment->items()->delete();
+        }
 
     private function formatPaymentPeriod(Payment $payment): string
     {

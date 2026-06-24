@@ -64,4 +64,9 @@ class StudentBill extends Model
         return $this->belongsToMany(Payment::class, 'payment_student_bill')
             ->withTimestamps();
     }
+    public function paymentItems()
+    {
+        return $this->hasMany(PaymentItem::class);
+    }
+
 }

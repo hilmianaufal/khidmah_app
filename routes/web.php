@@ -1,4 +1,5 @@
 <?php
+use App\Http\Controllers\AnnualBillGenerateController;
 use App\Http\Controllers\ArrearsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FeeTypeController;
@@ -49,7 +50,8 @@ Route::middleware(['auth', 'role:admin,bendahara'])->group(function () {
         ->name('payments.receipt.whatsapp');
 
     Route::get('/reminders', [ReminderController::class, 'index'])->name('reminders.index');
-    Route::get('/reminders/{payment}/send', [ReminderController::class, 'send'])->name('reminders.send');
+    Route::get('/reminders/{studentBill}/send', [ReminderController::class, 'send'])
+    ->name('reminders.send');
 
     Route::resource('reminder-settings', ReminderSettingController::class);
     Route::get('/student-bills/generate', [StudentBillGenerateController::class, 'create'])
@@ -81,6 +83,24 @@ Route::middleware(['auth', 'role:admin,bendahara,pimpinan'])->group(function () 
 
     Route::get('/students-import', [StudentController::class, 'importForm'])
     ->name('students.import.form');
+    Route::get('/student-bills/generate-annual', [AnnualBillGenerateController::class, 'create'])
+    ->name('student-bills.generate.annual');
+
+Route::post('/student-bills/generate-annual', [AnnualBillGenerateController::class, 'store'])
+    ->name('student-bills.generate.annual.store');
+    Route::get('/arrears/create', [ArrearsController::class, 'create'])
+    ->name('arrears.create');
+    Route::post('/arrears', [ArrearsController::class, 'store'])
+    ->name('arrears.store');
+
+    Route::get('/arrears/{studentBill}/edit', [ArrearsController::class, 'edit'])
+        ->name('arrears.edit');
+
+    Route::put('/arrears/{studentBill}', [ArrearsController::class, 'update'])
+        ->name('arrears.update');
+
+
+
 
 Route::post('/students-import', [StudentController::class, 'import'])
         ->name('students.import');

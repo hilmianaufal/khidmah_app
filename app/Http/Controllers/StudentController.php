@@ -12,9 +12,32 @@ class StudentController extends Controller
 {
     public function index()
     {
-        $students = Student::latest()->paginate(10);
+        $students = Student::latest()->get();
 
-        return view('students.index', compact('students'));
+        $levels = Student::whereNotNull('level')
+            ->where('level', '!=', '')
+            ->distinct()
+            ->orderBy('level')
+            ->pluck('level');
+
+        $classes = Student::whereNotNull('class_name')
+            ->where('class_name', '!=', '')
+            ->distinct()
+            ->orderBy('class_name')
+            ->pluck('class_name');
+
+        $generations = Student::whereNotNull('generation_code')
+            ->where('generation_code', '!=', '')
+            ->distinct()
+            ->orderBy('generation_code')
+            ->pluck('generation_code');
+
+        return view('students.index', compact(
+            'students',
+            'levels',
+            'classes',
+            'generations'
+        ));
     }
 
     public function create()
